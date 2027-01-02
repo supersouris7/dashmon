@@ -21,6 +21,7 @@
 const http = require("http");
 const https = require("https");
 const crypto = require("crypto");
+const { log } = require("../../lib/log");
 const net = require("net");
 const { isBlockedAddress, safeLookup } = require("../../lib/http/client");
 
@@ -508,7 +509,10 @@ async function resolveRegistryDigests(host, refs, images) {
     let resolved = null;
     try {
       resolved = await registryManifestDigest(ref, host, platformForRef(ref, images));
-    } catch (_error) {}
+    } catch (error) {
+      // Cached below: said once per retry period, not on every cycle.
+      log.warn(`[widget] docker: ${ref} not checked against its registry: ${error.message}`);
+    }
     registryDigestCache.set(ref, resolved || { digest: null, configDigest: null, ts: Date.now() });
     map.set(ref, registryDigestCache.get(ref));
   }

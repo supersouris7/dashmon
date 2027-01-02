@@ -59,7 +59,7 @@ lib/
   themes.js          theme validation
   version.js         version label and mount detection
   lifecycle.js       startup, status loop and clean shutdown
-  log.js             timestamped logs
+  log.js             timestamped, levelled logs; masks credentials, never forged lines
 widgets/<id>/        one folder per widget (see EXTENDING.md)
 supervisions/<id>/   one folder per Supervision card (see EXTENDING.md): the
                      directories, WireGuard, SMART, APT, OpenCode and Claude

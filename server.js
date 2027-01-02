@@ -93,6 +93,7 @@ function createServices(settings) {
     root: settings.rootDir,
     dataDir: settings.dataDir,
     log: message => log.info(message),
+    warn: message => log.warn(message),
     decryptSecret: secrets.decryptSecret,
     encryptSecret: secrets.encryptSecret,
     sanitizeText,
@@ -150,6 +151,7 @@ function createServices(settings) {
     root: settings.rootDir,
     dataDir: settings.dataDir,
     log: message => log.info(message),
+    warn: message => log.warn(message),
     sanitizeText,
     reportFile: settings.reportFile
   });
@@ -274,7 +276,8 @@ function registerRoutes(app, settings, version, services) {
     ownVersion: version,
     agentPairing,
     timeout: STATUS_TIMEOUT,
-    cacheMs: settings.hostMetricsInterval
+    cacheMs: settings.hostMetricsInterval,
+    log
   });
   const { flushUsage } = registerConfigRoutes(app, {
     readConfig,
@@ -309,9 +312,10 @@ function registerRoutes(app, settings, version, services) {
     agentMode,
     configRepository,
     hostMetrics,
-    pluginSettings: () => supervisionCore.settingsSchemas()
+    pluginSettings: () => supervisionCore.settingsSchemas(),
+    log
   });
-  registerStatusRoutes(app, { statusMonitor });
+  registerStatusRoutes(app, { statusMonitor, log });
 
   app.use(notFound);
   app.use(errorHandler(log));
