@@ -31,6 +31,7 @@ const SUITES = [
   "script-versions.test.js",
   "setup-script.test.js",
   "api-errors.test.js",
+  "log.test.js",
   "opencode-widget.test.js",
   "sanitize.test.js",
   "secrets.test.js",
