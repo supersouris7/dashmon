@@ -230,6 +230,10 @@ function applySecurity(app, settings, { auth, failures, limits, agentToken }) {
     // The pairing route checks the token itself (lib/agent/agent-token.js).
     app.post("/api/sync/pair", agentToken.pairHandler);
     app.use("/api", (req, res, next) => {
+      // Not a 401: the dashboard would drop its token and try to pair again.
+      if (agentToken.unreadable()) {
+        return res.status(503).json({ error: "agent_token_unreadable" });
+      }
       if (!agentToken.valid(req)) {
         return res.status(401).json({ ...apiError("agent_auth_required") });
       }

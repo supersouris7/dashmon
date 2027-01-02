@@ -239,6 +239,10 @@ been seen), release it, then test it again from the primary:
 docker exec dashmon-agent rm /app/data/agent-token
 ```
 
+If the file exists but cannot be read (wrong owner or mode, disk error), the
+agent refuses every request and every pairing with an HTTP 503, and its log
+gives the error code. Fix the file: no restart or new pairing is needed.
+
 ### Moving from a shared token
 
 Earlier versions used one `DASHMON_SYNC_TOKEN`, identical on the primary and on

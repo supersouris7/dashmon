@@ -6,6 +6,7 @@ const express = require("express");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { spawn } = require("child_process");
 const { createAgentToken } = require("../lib/agent/agent-token");
 const { AgentTokenStore, MAX_TOKENS, importConfigTokens } = require("../lib/agent/token-store");
 const { createAgentPairing } = require("../lib/agent/pairing");
@@ -87,6 +88,82 @@ async function agentSide(dir) {
     keyed.server.close();
   }
   console.log("PASS appairage (agent) : premier venu, cle d'appairage, renouvellement, liberation");
+}
+
+// Makes one fs call fail on agent-token, whoever runs the tests (root included).
+function failing(method, code) {
+  const original = fs[method];
+  fs[method] = (target, ...args) => {
+    if (String(target).endsWith("agent-token")) {
+      throw Object.assign(new Error(code), { code });
+    }
+    return original(target, ...args);
+  };
+  return () => (fs[method] = original);
+}
+
+async function unreadableToken(dir) {
+  const dataDir = fs.mkdtempSync(path.join(dir, "unreadable-"));
+  const first = await startAgent(dataDir);
+  // No file: pairing is open.
+  const { token } = await pair(first.url);
+  first.server.close();
+
+  for (const method of ["statSync", "readFileSync"]) {
+    for (const code of ["EACCES", "EIO"]) {
+      // A fresh agent: nothing cached, as after a restart.
+      const agent = await startAgent(dataDir, "cle-commune");
+      const restore = failing(method, code);
+      try {
+        assert.equal(agent.agentToken.unreadable(), true, `${method} ${code}`);
+        assert.equal(agent.agentToken.paired(), true);
+        assert.equal(await status(pair(agent.url)), 503);
+        assert.equal(await status(pair(agent.url, "cle-commune")), 503);
+        assert.equal(await status(metrics(agent.url, "cle-commune")), 401);
+        assert.equal(await status(metrics(agent.url, token)), 401);
+        restore();
+        // Readable again, file untouched: the same token, without a restart.
+        assert.equal(agent.agentToken.unreadable(), false);
+        assert.equal(await status(metrics(agent.url, token)), 200);
+        assert.equal(await status(pair(agent.url)), 409);
+      } finally {
+        restore();
+        agent.server.close();
+      }
+    }
+  }
+  console.log("PASS appairage : jeton illisible, refus, puis reprise sans redemarrage");
+}
+
+// The real server, with a directory in place of the file (a true read error).
+async function unreadableServer(dir) {
+  const dataDir = fs.mkdtempSync(path.join(dir, "server-"));
+  fs.mkdirSync(path.join(dataDir, "agent-token"));
+  const probe = express().listen(0, "127.0.0.1");
+  await new Promise(resolve => probe.once("listening", resolve));
+  const { port } = probe.address();
+  await new Promise(resolve => probe.close(resolve));
+  const child = spawn(process.execPath, [path.join(__dirname, "..", "server.js")], {
+    env: { PATH: process.env.PATH, DASHMON_MODE: "agent", DATA_DIR: dataDir, PORT: String(port) }
+  });
+  try {
+    const url = `http://127.0.0.1:${port}/`;
+    for (let i = 0; ; i++) {
+      try {
+        await apiRequest(url, "/readyz");
+        break;
+      } catch (error) {
+        if (i > 100) throw error;
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+    }
+    assert.equal(await status(pair(url)), 503);
+    // Not a 401, which would make the dashboard forget its token.
+    assert.equal(await status(metrics(url, "x".repeat(43))), 503);
+  } finally {
+    child.kill();
+  }
+  console.log("PASS appairage : serveur agent ferme (503) si le jeton est illisible");
 }
 
 async function dashboardSide(dir) {
@@ -186,6 +263,8 @@ async function main() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dashmon-pairing-"));
   try {
     await agentSide(dir);
+    await unreadableToken(dir);
+    await unreadableServer(dir);
     await dashboardSide(dir);
     storeBounds(dir);
   } finally {

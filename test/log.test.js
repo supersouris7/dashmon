@@ -38,6 +38,25 @@ function testRedaction() {
   console.log("PASS log: level, masked secrets, no forged line");
 }
 
+function testRedactionCost() {
+  assert.strictEqual(redact("git+ssh://u:p@192.0.2.1/r"), "git+ssh://***@192.0.2.1/r");
+  // A scheme of any length, or oddly written, never lets credentials through.
+  const long = "x".repeat(100);
+  assert.strictEqual(redact(`${long}://u:p@192.0.2.1`), `${long}://***@192.0.2.1`);
+
+  const size = 64 * 1024;
+  for (const unit of ["a.", "a-", "a+", "a", "a://", ":", "://@", "?a"]) {
+    const path_ = "/" + unit.repeat(Math.ceil(size / unit.length));
+    const times = [1, 2, 3].map(() => {
+      const start = process.hrtime.bigint();
+      redact(path_);
+      return Number(process.hrtime.bigint() - start) / 1e6;
+    });
+    assert.ok(Math.min(...times) < 20, `${unit}: ${Math.min(...times)} ms`);
+  }
+  console.log("PASS log: a 64 kB path is masked in under 20 ms");
+}
+
 function testRequestLog() {
   const lines = [];
   let finish;
@@ -101,6 +120,7 @@ async function testPortTaken() {
 
 (async () => {
   testRedaction();
+  testRedactionCost();
   testRequestLog();
   await testWidgetFailureOnce();
   await testPortTaken();
